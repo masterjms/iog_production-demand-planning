@@ -5,7 +5,7 @@ Every team: locked plan from its public production board, finished goods after t
 table x the team's own past ratio, holding $30/unit/day, stockout $250/unit, finished goods left on 12/04 worth 0.
 Other teams' material shortages, order fees and reactions are NOT modelled; their leftover material = ALPHA x the lowest material
 value they held since 11/09. Our team: P1 Friday capped at 158 jobs by M2, cut through the Monday M1 order only when 1.2 x Monday's price still leaves
-stock (rule agreed 11/29), topped up by a Tuesday M1 order, raised up to 187 by urgent M2 only when Tuesday's gap exceeds 30K
+stock (rule agreed 11/29), topped up by a Tuesday M1 order, raised up to 187 by urgent M2 only when Tuesday's close is 200K or more (gap >= 42K)
 (fee 3M + extra M1 order 1M + $50/unit). Order fees and material holding of the final week are not included for any team."""
 import sys, numpy as np, pandas as pd, planner
 from team_compare import summary, OUT
@@ -48,7 +48,7 @@ def cost(t, p, d, n):                                        # n: int array of j
     return np.where(n > 0, tab[np.minimum(n, planner.MAX_JOBS)] * k, 0.0)
 
 
-def run(shift, alpha, mine=None, cap=158, mx=187, flat=None):
+def run(shift, alpha, mine=None, cap=158, mx=187, flat=None, trig=42000):
     DEM = {'P1': paths('P1', shift), 'P2': paths('P2', 0.0)}; res = {}
     if flat is not None:                                     # deterministic: Samsung at last value x (1 + flat) all week, BTC unchanged
         p0 = H['P1'][max(H['P1'])]; b0 = H['P2'][max(H['P2'])]
@@ -81,10 +81,10 @@ def run(shift, alpha, mine=None, cap=158, mx=187, flat=None):
                 dv += sold * PRICE[p] - (dem - sold) * 250 - cost(t, p, d, n) - n * 1000 * MAT[p] - fg * 30
                 if t == ME and p == 'P1' and d == pd.Timestamp('2026-11-30'):      # Monday: M1 order fixes Friday's ceiling (<= 158)
                     proj = np.maximum(0, fg + A3 - 3 * dem); fri = np.clip(np.ceil((dem * 1.20 - proj) / 1000), 0, cap).astype(int)      # 20% buffer (Friday need seen from Monday is off by 25-30K)
-                if t == ME and p == 'P1' and d == pd.Timestamp('2026-12-01'):      # Tuesday: M1 top-up after a Monday cut (fee 1M), urgent M2 + M1 only if the gap exceeds 30K
+                if t == ME and p == 'P1' and d == pd.Timestamp('2026-12-01'):      # Tuesday: M1 top-up after a Monday cut (fee 1M), urgent M2 + M1 only if the gap is 42K or more (Tuesday close >= 200K)
                     proj = np.maximum(0, fg + A2 - 2 * dem); need = np.ceil((dem - proj + 15000) / 1000)
                     m1 = (fri < cap) & (need > fri); extra += np.where(m1, 1e6, 0.0); fri = np.where(m1, np.minimum(cap, need), fri).astype(int)
-                    urg = (fri == cap) & (dem - proj - cap * 1000 > 30000)
+                    urg = (fri == cap) & (dem - proj - cap * 1000 >= trig)
                     add = np.where(urg, np.minimum(mx - cap, need - cap), 0).astype(int)
                     extra += np.where(urg, 3e6 + np.where(m1, 0.0, 1e6) + add * 1000 * 50, 0.0); fri = fri + add
             if t == ME and p == 'P1': extra += np.maximum(0, cap - np.minimum(fri, cap)) * 50000.0      # M2 bought but not used
