@@ -72,7 +72,7 @@ def run(shift, alpha, mine=None, cap=158, mx=187, flat=None, trig=42000):
         dv = np.zeros(N); extra = np.zeros(N)
         for p in ['P1', 'P2']:
             fg = np.full(N, float(fg0.loc[t, p]) if (t in fg0.index and p in fg0.columns) else 0.0)
-            fri = None
+            fri = np.full(N, cap) if (t == ME and p == 'P1') else None      # M1 326K ordered 11/30 -> Friday ceiling 158 unless urgent
             for d in days:
                 n = np.full(N, j.get((str(d.date()), p), 0))
                 if t == ME and p == 'P1' and d == END: n = fri
